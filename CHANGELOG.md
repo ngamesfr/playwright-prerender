@@ -19,6 +19,9 @@
   `prerender-status-code` and `prerender-header` meta honoured, same S3 cache layout and
   timeouts, same `/tmp/prerender-unhealthy` marker for the liveness probe.
 - Adds `GET /health`, since there is no debug port left to probe.
+- Always blocks analytics and ad hosts, whatever `BLOCK_RESOURCES` says: the old plugin
+  was all-or-nothing, so disabling media blocking would have posted analytics hits for
+  renders no human ever saw. The flag now governs only images, fonts and media.
 - Never blocks stylesheets. Vite's `__vitePreload` awaits a route's `<link>` before
   resolving its lazy module, so blocking CSS stalls the router rather than skipping
   styling, and the page never finishes rendering.

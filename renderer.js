@@ -53,10 +53,13 @@ async function getBrowser() {
     return pending;
 }
 
+// Trackers are dropped whatever BLOCK_RESOURCES says: letting them through would post
+// analytics hits for renders no human ever saw. The flag only governs media.
 async function blockRequest(route) {
     const request = route.request();
+    const blocked = BLOCKED_HOSTS.test(request.url()) || (BLOCK_RESOURCES && BLOCKED_TYPES.has(request.resourceType()));
 
-    if (BLOCKED_TYPES.has(request.resourceType()) || BLOCKED_HOSTS.test(request.url())) {
+    if (blocked) {
         return route.abort().catch(() => {});
     }
 
@@ -79,9 +82,7 @@ async function render(url) {
     context.setDefaultNavigationTimeout(PAGE_LOAD_TIMEOUT);
 
     try {
-        if (BLOCK_RESOURCES) {
-            await context.route('**/*', blockRequest);
-        }
+        await context.route('**/*', blockRequest);
 
         const page = await context.newPage();
         const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: PAGE_LOAD_TIMEOUT });

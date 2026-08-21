@@ -57,12 +57,18 @@ suite asserts on content rather than on status codes.
 | --- | --- | --- |
 | `BROWSER_ENGINE` | `webkit` | `webkit`, `firefox` or `chromium` |
 | `PAGE_LOAD_TIMEOUT` | `5000` | budget per navigation step, in ms |
-| `BLOCK_RESOURCES` | `0` | `1` drops images, fonts, media and trackers |
+| `BLOCK_RESOURCES` | `0` | `1` also drops images, fonts and media |
 | `S3_CACHE` | `0` | `1` enables the shared snapshot cache |
 | `S3_CACHE_TTL` | `0` | seconds before an entry is re-rendered; `0` never expires |
 | `S3_BUCKET_NAME` | | bucket holding snapshots |
 | `S3_PREFIX_KEY` | | optional key prefix |
 | `PORT` | `3000` | listen port |
+
+Analytics and ad hosts are dropped whatever `BLOCK_RESOURCES` says, so a render never
+posts a hit for a page no human saw; the flag governs only images, fonts and media.
+Blocking media leaves `<img>` tags in place, so image discovery is unaffected: measured
+against an unblocked render, page text was identical to the character and only
+third-party Gravatar avatars varied, non-deterministically, in both directions.
 
 Stylesheets are never blocked, even with `BLOCK_RESOURCES=1`: Vite's `__vitePreload`
 awaits a route's `<link>` before resolving its lazy module, so blocking CSS stalls the
