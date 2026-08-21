@@ -26,7 +26,6 @@ docker run --detach \
     --name "${fixture_container}" \
     --network "${network}" \
     --network-alias fixture \
-    --publish 127.0.0.1:8080:8080 \
     --mount "type=bind,source=${script_dir},target=/smoke,readonly" \
     --entrypoint node \
     "${image}" \
@@ -70,8 +69,11 @@ blocked_response="$(render block-resources)"
 # fallback in the page, and the snapshot would capture whatever that swapped in.
 grep --fixed-strings --quiet 'fetch-blocked:true image-errored:false' <<<"${blocked_response}"
 
-# Answering the request locally still has to mean no bytes left the browser.
-fixture_hits="$(curl_render --fail "http://localhost:8080/fixture-hits")"
+# Answering the request locally still has to mean no bytes left the browser. Asked from
+# inside the network: publishing the fixture would collide with whatever holds 8080 on a
+# developer's machine.
+fixture_hits="$(docker exec "${server_container}" node -e \
+    "fetch('http://fixture:8080/fixture-hits').then((r) => r.text()).then((t) => process.stdout.write(t))")"
 if [[ "${fixture_hits}" != "0" ]]; then
     echo "blocked image reached the origin ${fixture_hits} time(s)" >&2
     exit 1
