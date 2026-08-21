@@ -26,6 +26,7 @@ docker run --detach \
     --name "${fixture_container}" \
     --network "${network}" \
     --network-alias fixture \
+    --publish 127.0.0.1:8080:8080 \
     --mount "type=bind,source=${script_dir},target=/smoke,readonly" \
     --entrypoint node \
     "${image}" \
@@ -65,7 +66,16 @@ if grep --quiet '<script[^>]*src=' <<<"${basic_response}"; then
 fi
 
 blocked_response="$(render block-resources)"
-grep --fixed-strings --quiet 'fetch-blocked:true image-blocked:true' <<<"${blocked_response}"
+# A blocked image must resolve rather than fail. An error event would trip any onError
+# fallback in the page, and the snapshot would capture whatever that swapped in.
+grep --fixed-strings --quiet 'fetch-blocked:true image-errored:false' <<<"${blocked_response}"
+
+# Answering the request locally still has to mean no bytes left the browser.
+fixture_hits="$(curl_render --fail "http://localhost:8080/fixture-hits")"
+if [[ "${fixture_hits}" != "0" ]]; then
+    echo "blocked image reached the origin ${fixture_hits} time(s)" >&2
+    exit 1
+fi
 
 # A context per render is what keeps one crawl's cookies out of the next one's.
 for _ in 1 2; do

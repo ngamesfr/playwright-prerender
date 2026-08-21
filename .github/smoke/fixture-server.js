@@ -27,7 +27,9 @@ const blockResourcesFixture = `<!doctype html>
             body: 'smoke-test=1'
         }).then(() => false, () => true);
 
-        const imageLoad = new Promise((resolve) => {
+        // An onError fallback must never fire for a blocked image: whatever it swaps in
+        // would be captured as the snapshot's content.
+        const imageErrored = new Promise((resolve) => {
             const image = new Image();
             image.onload = () => resolve(false);
             image.onerror = () => resolve(true);
@@ -39,10 +41,10 @@ const blockResourcesFixture = `<!doctype html>
             window.prerenderReady = true;
         }, 10000);
 
-        Promise.all([analyticsFetch, imageLoad]).then(([fetchBlocked, imageBlocked]) => {
+        Promise.all([analyticsFetch, imageErrored]).then(([fetchBlocked, errored]) => {
             clearTimeout(timeout);
             document.getElementById('result').textContent =
-                'fetch-blocked:' + fetchBlocked + ' image-blocked:' + imageBlocked;
+                'fetch-blocked:' + fetchBlocked + ' image-errored:' + errored;
             window.prerenderReady = true;
         });
     </script>
@@ -103,7 +105,15 @@ const pixel = Buffer.from(
     'base64'
 );
 
+let fixtureImageHits = 0;
+
 http.createServer((request, response) => {
+    if (request.url === '/fixture-hits') {
+        response.writeHead(200, { 'Content-Type': 'text/plain' });
+        response.end(String(fixtureImageHits));
+        return;
+    }
+
     if (request.url === '/basic') {
         response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
         response.end(basicFixture);
@@ -140,6 +150,7 @@ http.createServer((request, response) => {
     }
 
     if (request.url === '/fixture.png') {
+        fixtureImageHits += 1;
         response.writeHead(200, { 'Content-Type': 'image/png' });
         response.end(pixel);
         return;

@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.1.0 - 2026-08-21
+
+- Answers blocked images with a transparent pixel instead of aborting them. Aborting
+  fires the `<img>` error event, so any `onError` fallback swapped its placeholder in
+  before the snapshot was taken: all five Gravatar avatars on `/blog` came back as the
+  app's local default, where the Chrome service kept the real URL. Fonts and media are
+  still aborted, and no request reaches the network either way.
+- Measured against the Chrome service at a steady 1.5 renders/sec over 16 minutes on
+  live sitemap URLs, with a cold cache and in-flight capped at two per pod: 1042 renders
+  completed with zero errors and zero restarts, against 687 completed, 56 timeouts,
+  three 503s and two liveness restarts. Chrome wedged twice at ~250 renders, the same
+  budget it burns through in ~4.5 hours of production crawling.
+
 ## 1.0.1 - 2026-08-21
 
 - First release. Replaces prerender-alpine's CDP client with Playwright, so the service

@@ -17,6 +17,14 @@ const BLOCKED_HOSTS = /google-analytics\.com|googletagmanager\.com|stats\.g\.dou
 // merely skipping styling, and the page never finishes.
 const BLOCKED_TYPES = new Set(['image', 'font', 'media']);
 
+// Blocked images are answered, not aborted. Aborting fires the element's error event,
+// and any onError fallback then bakes its degraded state into the snapshot: every
+// Gravatar avatar came back rewritten to the app's local placeholder.
+const TRANSPARENT_PIXEL = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+    'base64'
+);
+
 let browserPromise = null;
 
 async function getBrowser() {
@@ -57,13 +65,20 @@ async function getBrowser() {
 // analytics hits for renders no human ever saw. The flag only governs media.
 async function blockRequest(route) {
     const request = route.request();
-    const blocked = BLOCKED_HOSTS.test(request.url()) || (BLOCK_RESOURCES && BLOCKED_TYPES.has(request.resourceType()));
+    const tracker = BLOCKED_HOSTS.test(request.url());
+    const blocked = tracker || (BLOCK_RESOURCES && BLOCKED_TYPES.has(request.resourceType()));
 
-    if (blocked) {
-        return route.abort().catch(() => {});
+    if (!blocked) {
+        return route.continue().catch(() => {});
     }
 
-    return route.continue().catch(() => {});
+    if (!tracker && request.resourceType() === 'image') {
+        return route
+            .fulfill({ status: 200, contentType: 'image/png', body: TRANSPARENT_PIXEL })
+            .catch(() => {});
+    }
+
+    return route.abort().catch(() => {});
 }
 
 async function render(url) {

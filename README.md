@@ -66,9 +66,14 @@ suite asserts on content rather than on status codes.
 
 Analytics and ad hosts are dropped whatever `BLOCK_RESOURCES` says, so a render never
 posts a hit for a page no human saw; the flag governs only images, fonts and media.
-Blocking media leaves `<img>` tags in place, so image discovery is unaffected: measured
-against an unblocked render, page text was identical to the character and only
-third-party Gravatar avatars varied, non-deterministically, in both directions.
+
+Blocked images are answered with a transparent pixel rather than aborted. An aborted
+request fires the `<img>` element's error event, and a page with an `onError` fallback
+then swaps in whatever it falls back to, which `page.content()` captures as the
+snapshot. Measured against the Chrome service on `/blog`, all five Gravatar avatars came
+back rewritten to the app's local placeholder, so `<img src>` no longer matched what the
+page actually declares. Fulfilling locally keeps the authored URL and still costs no
+network fetch. Fonts and media are still aborted: nothing falls back on them.
 
 Stylesheets are never blocked, even with `BLOCK_RESOURCES=1`: Vite's `__vitePreload`
 awaits a route's `<link>` before resolving its lazy module, so blocking CSS stalls the
