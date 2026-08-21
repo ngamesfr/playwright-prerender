@@ -1,0 +1,120 @@
+'use strict';
+
+const playwright = require('playwright');
+const health = require('./health');
+const log = require('./log');
+
+const ENGINE = process.env.BROWSER_ENGINE || 'webkit';
+const PAGE_LOAD_TIMEOUT = Number(process.env.PAGE_LOAD_TIMEOUT) || 5000;
+const BLOCK_RESOURCES = Number(process.env.BLOCK_RESOURCES) === 1;
+const USER_AGENT = process.env.USER_AGENT ||
+    'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36 Prerender (+https://github.com/ngamesfr/playwright-prerender)';
+
+const BLOCKED_HOSTS = /google-analytics\.com|googletagmanager\.com|stats\.g\.doubleclick\.net|googleads\.g\.doubleclick\.net|pagead2\.googlesyndication\.com|tpc\.googlesyndication\.com|partner\.googleadservices\.com|api\.mixpanel\.com|api\.segment\.io|cdn\.heapanalytics\.com|fullstory\.com|hn\.inspectlet\.com|log\.optimizely\.com|static\.olark\.com|static\.getclicky\.com|woopra\.com|mc\.yandex\.ru|beacon\.tapfiliate\.com|js-agent\.newrelic\.com|recaptcha|use\.typekit\.net|fast\.fonts\.com|fonts\.googleapis\.com|youtube\.com\/embed/i;
+
+// Stylesheets are deliberately absent: Vite's __vitePreload awaits a route's <link>
+// before resolving its lazy module, so blocking CSS stalls the router rather than
+// merely skipping styling, and the page never finishes.
+const BLOCKED_TYPES = new Set(['image', 'font', 'media']);
+
+let browserPromise = null;
+
+async function getBrowser() {
+    if (browserPromise) {
+        return browserPromise;
+    }
+
+    const pending = playwright[ENGINE]
+        .launch({
+            headless: true,
+            args: ENGINE === 'chromium' ? ['--no-sandbox', '--disable-dev-shm-usage'] : undefined
+        })
+        .then((browser) => {
+            log(`started ${ENGINE} ${browser.version()}`);
+
+            browser.on('disconnected', () => {
+                if (browserPromise === pending) {
+                    browserPromise = null;
+                    log('browser disconnected; it will be relaunched on the next render');
+                }
+            });
+
+            return browser;
+        })
+        .catch((err) => {
+            if (browserPromise === pending) {
+                browserPromise = null;
+            }
+            throw err;
+        });
+
+    browserPromise = pending;
+
+    return pending;
+}
+
+async function blockRequest(route) {
+    const request = route.request();
+
+    if (BLOCKED_TYPES.has(request.resourceType()) || BLOCKED_HOSTS.test(request.url())) {
+        return route.abort().catch(() => {});
+    }
+
+    return route.continue().catch(() => {});
+}
+
+async function render(url) {
+    const browser = await getBrowser();
+
+    // A context per render is what gives cookie and storage isolation between crawls.
+    // Playwright owns its lifecycle, which is the part the old CDP client got wrong.
+    const context = await browser.newContext({
+        userAgent: USER_AGENT,
+        extraHTTPHeaders: { 'X-Prerender': '1' },
+        ignoreHTTPSErrors: true,
+        viewport: { width: 1280, height: 900 }
+    });
+
+    context.setDefaultTimeout(PAGE_LOAD_TIMEOUT);
+    context.setDefaultNavigationTimeout(PAGE_LOAD_TIMEOUT);
+
+    try {
+        if (BLOCK_RESOURCES) {
+            await context.route('**/*', blockRequest);
+        }
+
+        const page = await context.newPage();
+        const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: PAGE_LOAD_TIMEOUT });
+
+        // prerenderReady flips when the router goes idle, which can precede the loader's
+        // fetch settling: waiting on the flag alone returns an empty body for any route
+        // with a loader. Network idle after it is what makes the content reliable.
+        await page
+            .waitForFunction(() => window.prerenderReady === true, null, { timeout: PAGE_LOAD_TIMEOUT })
+            .catch(() => log(`prerenderReady not set within ${PAGE_LOAD_TIMEOUT}ms for ${url}`));
+
+        await page.waitForLoadState('networkidle', { timeout: PAGE_LOAD_TIMEOUT }).catch(() => {});
+
+        const content = await page.content();
+
+        health.recordOutcome(false);
+
+        return { content, status: response ? response.status() : 200 };
+    } catch (err) {
+        health.recordOutcome(true);
+        throw err;
+    } finally {
+        await context.close().catch((err) => log('unable to close context', err && err.message));
+    }
+}
+
+async function close() {
+    const pending = browserPromise;
+    browserPromise = null;
+
+    if (pending) {
+        await pending.then((browser) => browser.close()).catch(() => {});
+    }
+}
+
+module.exports = { render, getBrowser, close, ENGINE };

@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+
+set -Eeuo pipefail
+
+image="${1:?usage: smoke-test.sh IMAGE}"
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+suffix="${GITHUB_RUN_ID:-local}-${RANDOM}"
+network="pwprerender-smoke-${suffix}"
+fixture_container="pwprerender-fixture-${suffix}"
+server_container="pwprerender-server-${suffix}"
+
+cleanup() {
+    status=$?
+    if (( status != 0 )); then
+        docker logs "${fixture_container}" || true
+        docker logs "${server_container}" || true
+    fi
+    docker rm --force "${fixture_container}" "${server_container}" >/dev/null 2>&1 || true
+    docker network rm "${network}" >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+
+docker network create "${network}" >/dev/null
+
+docker run --detach \
+    --name "${fixture_container}" \
+    --network "${network}" \
+    --network-alias fixture \
+    --mount "type=bind,source=${script_dir},target=/smoke,readonly" \
+    --entrypoint node \
+    "${image}" \
+    /smoke/fixture-server.js >/dev/null
+
+docker run --detach \
+    --name "${server_container}" \
+    --network "${network}" \
+    --publish 127.0.0.1:3000:3000 \
+    --env BLOCK_RESOURCES=1 \
+    --env PAGE_LOAD_TIMEOUT=10000 \
+    "${image}" >/dev/null
+
+curl_render() {
+    curl \
+        --silent \
+        --show-error \
+        --retry 30 \
+        --retry-all-errors \
+        --retry-delay 2 \
+        --connect-timeout 5 \
+        --max-time 120 \
+        "$@"
+}
+
+render() {
+    curl_render --fail "http://localhost:3000/http://fixture:8080/$1"
+}
+
+basic_response="$(render basic)"
+grep --fixed-strings --quiet 'rendered-content' <<<"${basic_response}"
+
+# App code must not reach the crawler, but structured data must.
+if grep --quiet '<script[^>]*src=' <<<"${basic_response}"; then
+    echo "script tags survived post-processing" >&2
+    exit 1
+fi
+
+blocked_response="$(render block-resources)"
+grep --fixed-strings --quiet 'fetch-blocked:true image-blocked:true' <<<"${blocked_response}"
+
+# A context per render is what keeps one crawl's cookies out of the next one's.
+for _ in 1 2; do
+    storage_response="$(render storage)"
+    grep --fixed-strings --quiet 'storage-seen:false cookie-seen:false' <<<"${storage_response}"
+done
+
+# The app declares its own status, so a 404 route must not be served as a 200.
+seo_status="$(curl_render --output /tmp/seo-body --write-out '%{http_code}' "http://localhost:3000/http://fixture:8080/seo")"
+if [[ "${seo_status}" != "404" ]]; then
+    echo "expected prerender-status-code 404, got ${seo_status}" >&2
+    exit 1
+fi
+grep --fixed-strings --quiet 'seo-content' /tmp/seo-body
+grep --fixed-strings --quiet 'application/ld+json' /tmp/seo-body
+
+# A render that never finishes must not take the browser with it.
+curl --silent --output /dev/null --max-time 60 "http://localhost:3000/http://fixture:8080/hang" || true
+
+for _ in 1 2; do
+    recovered_response="$(render basic)"
+    grep --fixed-strings --quiet 'rendered-content' <<<"${recovered_response}"
+done
+
+# Liveness restarts the container on this marker, so a healthy run must never set it.
+health_status="$(curl_render --output /dev/null --write-out '%{http_code}' "http://localhost:3000/health")"
+if [[ "${health_status}" != "200" ]]; then
+    echo "health endpoint reported ${health_status} after a healthy run" >&2
+    exit 1
+fi
