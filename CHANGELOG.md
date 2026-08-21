@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.0.0 - 2026-08-21
+## 1.0.1 - 2026-08-21
 
 - First release. Replaces prerender-alpine's CDP client with Playwright, so the service
   can render in WebKit or Firefox instead of Chrome.
