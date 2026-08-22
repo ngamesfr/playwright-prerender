@@ -27,6 +27,10 @@ const blockResourcesFixture = `<!doctype html>
             body: 'smoke-test=1'
         }).then(() => false, () => true);
 
+        const recaptchaFetch = fetch('https://www.google.com/recaptcha/api.js?render=smoke', {
+            mode: 'no-cors'
+        }).then(() => false, () => true);
+
         // An onError fallback must never fire for a blocked image: whatever it swaps in
         // would be captured as the snapshot's content.
         const imageErrored = new Promise((resolve) => {
@@ -36,17 +40,32 @@ const blockResourcesFixture = `<!doctype html>
             image.src = '/fixture.png';
         });
 
+        // A first-party bundle only has to be named after a tracker to be caught by a
+        // host pattern that forgot its hostname, and the route importing it then dies.
+        const firstPartyScript = new Promise((resolve) => {
+            const script = document.createElement('script');
+            script.onload = () => resolve(true);
+            script.onerror = () => resolve(false);
+            script.src = '/assets/RecaptchaNotice-BuAnf9jE.js';
+            document.head.appendChild(script);
+        });
+
         const timeout = setTimeout(() => {
             document.getElementById('result').textContent = 'resource-check-timeout';
             window.prerenderReady = true;
         }, 10000);
 
-        Promise.all([analyticsFetch, imageErrored]).then(([fetchBlocked, errored]) => {
-            clearTimeout(timeout);
-            document.getElementById('result').textContent =
-                'fetch-blocked:' + fetchBlocked + ' image-errored:' + errored;
-            window.prerenderReady = true;
-        });
+        Promise.all([analyticsFetch, recaptchaFetch, imageErrored, firstPartyScript]).then(
+            ([fetchBlocked, recaptchaBlocked, errored, firstPartyLoaded]) => {
+                clearTimeout(timeout);
+                document.getElementById('result').textContent =
+                    'fetch-blocked:' + fetchBlocked +
+                    ' recaptcha-blocked:' + recaptchaBlocked +
+                    ' image-errored:' + errored +
+                    ' first-party-script:' + firstPartyLoaded;
+                window.prerenderReady = true;
+            }
+        );
     </script>
 </body>
 </html>`;
@@ -146,6 +165,12 @@ http.createServer((request, response) => {
     if (request.url === '/seo') {
         response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
         response.end(seoFixture);
+        return;
+    }
+
+    if (request.url === '/assets/RecaptchaNotice-BuAnf9jE.js') {
+        response.writeHead(200, { 'Content-Type': 'text/javascript' });
+        response.end('window.recaptchaNoticeLoaded = true;');
         return;
     }
 

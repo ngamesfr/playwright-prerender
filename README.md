@@ -65,7 +65,10 @@ suite asserts on content rather than on status codes.
 | `PORT` | `3000` | listen port |
 
 Analytics and ad hosts are dropped whatever `BLOCK_RESOURCES` says, so a render never
-posts a hit for a page no human saw; the flag governs only images, fonts and media.
+posts a hit for a page no human saw; the flag governs only images, fonts and media. The
+list is matched against the whole URL, so every entry has to carry a hostname: a bare
+`recaptcha` also caught the app's own `RecaptchaNotice-*.js` chunk, and the route that
+lazily imported it rendered its error boundary instead.
 
 Blocked images are answered with a transparent pixel rather than aborted. An aborted
 request fires the `<img>` element's error event, and a page with an `onError` fallback

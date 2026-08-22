@@ -10,7 +10,10 @@ const BLOCK_RESOURCES = Number(process.env.BLOCK_RESOURCES) === 1;
 const USER_AGENT = process.env.USER_AGENT ||
     'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36 Prerender (+https://github.com/ngamesfr/playwright-prerender)';
 
-const BLOCKED_HOSTS = /google-analytics\.com|googletagmanager\.com|stats\.g\.doubleclick\.net|googleads\.g\.doubleclick\.net|pagead2\.googlesyndication\.com|tpc\.googlesyndication\.com|partner\.googleadservices\.com|api\.mixpanel\.com|api\.segment\.io|cdn\.heapanalytics\.com|fullstory\.com|hn\.inspectlet\.com|log\.optimizely\.com|static\.olark\.com|static\.getclicky\.com|woopra\.com|mc\.yandex\.ru|beacon\.tapfiliate\.com|js-agent\.newrelic\.com|recaptcha|use\.typekit\.net|fast\.fonts\.com|fonts\.googleapis\.com|youtube\.com\/embed/i;
+// Matched against the whole URL, so every alternative must carry a hostname. A bare
+// `recaptcha` also matched the app's own RecaptchaNotice-*.js chunk: aborting it failed
+// the route's lazy import and the error boundary snapshotted a 500 over two live pages.
+const BLOCKED_HOSTS = /google-analytics\.com|googletagmanager\.com|stats\.g\.doubleclick\.net|googleads\.g\.doubleclick\.net|pagead2\.googlesyndication\.com|tpc\.googlesyndication\.com|partner\.googleadservices\.com|api\.mixpanel\.com|api\.segment\.io|cdn\.heapanalytics\.com|fullstory\.com|hn\.inspectlet\.com|log\.optimizely\.com|static\.olark\.com|static\.getclicky\.com|woopra\.com|mc\.yandex\.ru|beacon\.tapfiliate\.com|js-agent\.newrelic\.com|google\.com\/recaptcha|gstatic\.com\/recaptcha|recaptcha\.net|use\.typekit\.net|fast\.fonts\.com|fonts\.googleapis\.com|youtube\.com\/embed/i;
 
 // Stylesheets are deliberately absent: Vite's __vitePreload awaits a route's <link>
 // before resolving its lazy module, so blocking CSS stalls the router rather than

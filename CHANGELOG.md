@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.1 - 2026-08-22
+
+- Blocks reCAPTCHA by its hosts rather than by the bare word. The pattern is tested
+  against the whole URL, so `recaptcha` also matched WorldWar's own
+  `RecaptchaNotice-*.js` chunk: aborting it failed the lazy import behind
+  `/livre-dor` and `/contact`, and the router's error boundary was snapshotted with a
+  `prerender-status-code` of 500. Both are sitemap URLs at priority 0.8 and both had
+  served 500 to crawlers since 1.0.1. Every alternative in the list now carries a
+  hostname, and the smoke test renders a first-party asset named after a tracker.
+
 ## 1.1.0 - 2026-08-21
 
 - Answers blocked images with a transparent pixel instead of aborting them. Aborting

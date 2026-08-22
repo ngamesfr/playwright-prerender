@@ -67,7 +67,9 @@ fi
 blocked_response="$(render block-resources)"
 # A blocked image must resolve rather than fail. An error event would trip any onError
 # fallback in the page, and the snapshot would capture whatever that swapped in.
-grep --fixed-strings --quiet 'fetch-blocked:true image-errored:false' <<<"${blocked_response}"
+grep --fixed-strings --quiet \
+    'fetch-blocked:true recaptcha-blocked:true image-errored:false first-party-script:true' \
+    <<<"${blocked_response}"
 
 # Answering the request locally still has to mean no bytes left the browser. Asked from
 # inside the network: publishing the fixture would collide with whatever holds 8080 on a
