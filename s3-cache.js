@@ -3,14 +3,16 @@
 const { GetObjectCommand, PutObjectCommand, S3Client } = require('@aws-sdk/client-s3');
 const log = require('./log');
 
-// The SDK applies no timeout by default, so a hung socket stalls the render for as long
-// as the peer holds it open. Both hooks sit in the request path and the timeouts are
-// sequential (connect, then response), so the pair is spent twice per render: 1.5s worst
-// case each, against a healthy round trip measured at 150-350ms. No retry: a failed read
-// is a miss we render anyway and a failed write is redone by the next crawl.
+// requestTimeout only warns unless throwOnRequestTimeout is set, so on its own nothing
+// bounds a hung socket. The read runs in front of the render and keeps the tight budget;
+// the write runs after the response is sent and can afford a generous one. No retry:
+// a failed read is a miss we render anyway, a failed write is redone by the next crawl.
+const READ_TIMEOUT = 1000;
+const WRITE_TIMEOUT = Number(process.env.S3_WRITE_TIMEOUT) || 5000;
+
 const s3 = new S3Client({
     maxAttempts: 1,
-    requestHandler: { connectionTimeout: 500, requestTimeout: 1000 }
+    requestHandler: { connectionTimeout: 500, requestTimeout: READ_TIMEOUT, throwOnRequestTimeout: true }
 });
 
 const enabled = Number(process.env.S3_CACHE) === 1;
@@ -35,6 +37,16 @@ function isFresh(lastModified) {
     return Date.now() - new Date(lastModified).getTime() < cacheTtl * 1000;
 }
 
+function logFailure(operation, url, err) {
+    if (err && err.name === 'TimeoutError') {
+        return log(`cache ${operation} timed out for ${url}`);
+    }
+
+    if (!err || err.name !== 'NoSuchKey') {
+        log(`cache ${operation} failed for ${url}:`, (err && err.message) || err);
+    }
+}
+
 async function get(url) {
     if (!enabled) {
         return null;
@@ -51,7 +63,8 @@ async function get(url) {
             status: Number(result.Metadata && result.Metadata['status-code']) || 200,
             content: Buffer.from(await result.Body.transformToByteArray())
         };
-    } catch {
+    } catch (err) {
+        logFailure('read', url, err);
         return null;
     }
 }
@@ -68,9 +81,9 @@ async function put(url, status, content) {
             ContentType: 'text/html;charset=UTF-8',
             Metadata: { 'status-code': String(status) },
             Body: content
-        }));
+        }), { requestTimeout: WRITE_TIMEOUT });
     } catch (err) {
-        log('unable to cache', url, err && err.message);
+        logFailure('write', url, err);
     }
 }
 

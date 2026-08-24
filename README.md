@@ -62,6 +62,7 @@ suite asserts on content rather than on status codes.
 | `S3_CACHE_TTL` | `0` | seconds before an entry is re-rendered; `0` never expires |
 | `S3_BUCKET_NAME` | | bucket holding snapshots |
 | `S3_PREFIX_KEY` | | optional key prefix |
+| `S3_WRITE_TIMEOUT` | `5000` | budget for a cache write, in ms; the read is fixed at 1000 |
 | `PORT` | `3000` | listen port |
 
 Analytics and ad hosts are dropped whatever `BLOCK_RESOURCES` says, so a render never

@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.1.2 - 2026-08-24
+
+- Bounds the S3 cache calls for real. `requestTimeout` on its own only logs a warning and
+  lets the request run to completion, so the budget in front of the render guaranteed
+  nothing: production logged 266 of those warnings in 24 hours, against three cache reads
+  that ran past a second, so they were writes that landed anyway. `throwOnRequestTimeout`
+  turns the budget into an error.
+- Splits the two budgets, because only one of them is in the request path. The read keeps
+  1s ahead of the render; the write gets 5s, overridable with `S3_WRITE_TIMEOUT`, since it
+  runs after the response has been sent. Each timeout logs one countable line, and a plain
+  miss stays silent.
+
 ## 1.1.1 - 2026-08-22
 
 - Blocks reCAPTCHA by its hosts rather than by the bare word. The pattern is tested
