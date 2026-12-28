@@ -93,9 +93,10 @@ if [[ "${fixture_hits}" != "0" ]]; then
     exit 1
 fi
 
-# A service worker would download the site's whole precache on every render.
+# A service worker would download the site's whole precache on every render, but the
+# page must still see the API and get a registration it can use.
 service_worker_response="$(curl_render --fail "http://localhost:3000/http://localhost:8080/service-worker")"
-grep --fixed-strings --quiet 'service-worker-supported:true' <<<"${service_worker_response}"
+grep --fixed-strings --quiet 'page-started:true service-worker-supported:true' <<<"${service_worker_response}"
 service_worker_hits="$(docker exec "${server_container}" node -e \
     "fetch('http://localhost:8080/service-worker-hits').then((r) => r.text()).then((t) => process.stdout.write(t))")"
 if [[ "${service_worker_hits}" != "0" ]]; then

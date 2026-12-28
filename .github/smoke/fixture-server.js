@@ -136,14 +136,17 @@ const serviceWorkerFixture = `<!doctype html>
             window.prerenderReady = true;
         };
 
-        if ('serviceWorker' in navigator) {
-            navigator.serviceWorker.register('/sw.js').then(
-                () => finish('service-worker-supported:true'),
-                (error) => finish('service-worker-error:' + error.name)
-            );
-        } else {
-            finish('service-worker-supported:false');
-        }
+        // Pages test for the API to decide what to show, and use the registration they get
+        const start = async () => {
+            const supported = 'serviceWorker' in navigator;
+            if (supported) {
+                const registration = await navigator.serviceWorker.register('/sw.js');
+                registration.addEventListener('updatefound', () => {});
+            }
+            return 'page-started:true service-worker-supported:' + supported;
+        };
+
+        start().then(finish, (error) => finish('page-started:false ' + error.message));
     </script>
 </body>
 </html>`;

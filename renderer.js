@@ -84,6 +84,27 @@ async function blockRequest(route) {
     return route.abort().catch(() => {});
 }
 
+// A context is thrown away after one page, so a service worker would download its whole
+// precache on every render: it doubled the peak memory on a site that has one. The API stays,
+// because pages show other content without it, and register() resolves to an idle registration:
+// Playwright's serviceWorkers: 'block' resolves to undefined, which crashes a page that uses it.
+function stubServiceWorkers() {
+    if (!('serviceWorker' in navigator)) {
+        return;
+    }
+
+    const registration = Object.assign(new EventTarget(), {
+        scope: `${location.origin}/`,
+        installing: null,
+        waiting: null,
+        active: null,
+        update: async () => registration,
+        unregister: async () => true
+    });
+
+    ServiceWorkerContainer.prototype.register = async () => registration;
+}
+
 async function render(url) {
     const browser = await getBrowser();
 
@@ -93,9 +114,6 @@ async function render(url) {
         userAgent: USER_AGENT,
         extraHTTPHeaders: { 'X-Prerender': '1' },
         ignoreHTTPSErrors: true,
-        // A context is thrown away after one page, so a service worker would download its whole
-        // precache on every render: it doubled the peak memory on a site that has one.
-        serviceWorkers: 'block',
         viewport: { width: 1280, height: 900 }
     });
 
@@ -104,6 +122,7 @@ async function render(url) {
 
     try {
         await context.route('**/*', blockRequest);
+        await context.addInitScript(stubServiceWorkers);
 
         const page = await context.newPage();
         const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: PAGE_LOAD_TIMEOUT });

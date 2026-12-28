@@ -2,12 +2,15 @@
 
 ## 1.1.3 - 2026-12-28
 
-- Blocks service workers. Every render has its own browser context, so a site with one
+- Stops pages from installing their service worker. Every render has its own browser context, so a site with one
   installed it from scratch and downloaded its whole precache each time, for a page that is
-  closed seconds later. On a site that precaches 83 files, peak memory for one render at a
-  time falls from 1637Mi to 750Mi, and for two at once from 2409Mi to 1026Mi. In production
+  closed seconds later. On a site that precaches 83 files, peak memory for two
+  renders at once falls from 2939Mi to 1011Mi. In production
   that site's pod, limited to 1Gi, was failing about 11% of its renders with
-  `page.content: Target crashed`. The snapshots' text is unchanged.
+  `page.content: Target crashed`. The snapshots' text is unchanged. `register()`
+  resolves to an idle registration. Playwright's `serviceWorkers: 'block'` resolves to
+  `undefined`, so a page using the registration crashes into an empty snapshot, and removing
+  the API makes pages show their "not supported" content to crawlers.
 - The smoke test renders a page that registers a service worker, on `localhost` because
   browsers only allow them in a secure context.
 
