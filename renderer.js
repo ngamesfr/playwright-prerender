@@ -93,6 +93,9 @@ async function render(url) {
         userAgent: USER_AGENT,
         extraHTTPHeaders: { 'X-Prerender': '1' },
         ignoreHTTPSErrors: true,
+        // A context is thrown away after one page, so a service worker would download its whole
+        // precache on every render: it doubled the peak memory on a site that has one.
+        serviceWorkers: 'block',
         viewport: { width: 1280, height: 900 }
     });
 

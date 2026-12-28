@@ -71,6 +71,9 @@ list is matched against the whole URL, so every entry has to carry a hostname: a
 `recaptcha` also caught the app's own `RecaptchaNotice-*.js` chunk, and the route that
 lazily imported it rendered its error boundary instead.
 
+Service workers are blocked. A context lives for one render, so a site that has one would
+download its whole precache for every page.
+
 Blocked images are answered with a transparent pixel rather than aborted. An aborted
 request fires the `<img>` element's error event, and a page with an `onError` fallback
 then swaps in whatever it falls back to, which `page.content()` captures as the

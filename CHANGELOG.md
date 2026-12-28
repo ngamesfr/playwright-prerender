@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.1.3 - 2026-12-28
+
+- Blocks service workers. Every render has its own browser context, so a site with one
+  installed it from scratch and downloaded its whole precache each time, for a page that is
+  closed seconds later. On a site that precaches 83 files, peak memory for one render at a
+  time falls from 1637Mi to 750Mi, and for two at once from 2409Mi to 1026Mi. In production
+  that site's pod, limited to 1Gi, was failing about 11% of its renders with
+  `page.content: Target crashed`. The snapshots' text is unchanged.
+- The smoke test renders a page that registers a service worker, on `localhost` because
+  browsers only allow them in a secure context.
+
 ## 1.1.2 - 2026-08-24
 
 - Bounds the S3 cache calls for real. `requestTimeout` on its own only logs a warning and

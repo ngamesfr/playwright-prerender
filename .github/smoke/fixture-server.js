@@ -124,12 +124,56 @@ const pixel = Buffer.from(
     'base64'
 );
 
+const serviceWorkerFixture = `<!doctype html>
+<html>
+<body>
+    <div id="result">waiting</div>
+    <script>
+        window.prerenderReady = false;
+
+        const finish = (outcome) => {
+            document.getElementById('result').textContent = outcome;
+            window.prerenderReady = true;
+        };
+
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.register('/sw.js').then(
+                () => finish('service-worker-supported:true'),
+                (error) => finish('service-worker-error:' + error.name)
+            );
+        } else {
+            finish('service-worker-supported:false');
+        }
+    </script>
+</body>
+</html>`;
+
 let fixtureImageHits = 0;
+let serviceWorkerHits = 0;
 
 http.createServer((request, response) => {
     if (request.url === '/fixture-hits') {
         response.writeHead(200, { 'Content-Type': 'text/plain' });
         response.end(String(fixtureImageHits));
+        return;
+    }
+
+    if (request.url === '/service-worker-hits') {
+        response.writeHead(200, { 'Content-Type': 'text/plain' });
+        response.end(String(serviceWorkerHits));
+        return;
+    }
+
+    if (request.url === '/service-worker') {
+        response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        response.end(serviceWorkerFixture);
+        return;
+    }
+
+    if (request.url === '/sw.js') {
+        serviceWorkerHits += 1;
+        response.writeHead(200, { 'Content-Type': 'text/javascript' });
+        response.end('self.addEventListener("install", () => self.skipWaiting());');
         return;
     }
 
