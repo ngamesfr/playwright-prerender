@@ -8,14 +8,16 @@ suffix="${GITHUB_RUN_ID:-local}-${RANDOM}"
 network="pwprerender-smoke-${suffix}"
 fixture_container="pwprerender-fixture-${suffix}"
 server_container="pwprerender-server-${suffix}"
+local_fixture_container="pwprerender-local-fixture-${suffix}"
 
 cleanup() {
     status=$?
     if (( status != 0 )); then
         docker logs "${fixture_container}" || true
         docker logs "${server_container}" || true
+        docker logs "${local_fixture_container}" || true
     fi
-    docker rm --force "${fixture_container}" "${server_container}" >/dev/null 2>&1 || true
+    docker rm --force "${fixture_container}" "${local_fixture_container}" "${server_container}" >/dev/null 2>&1 || true
     docker network rm "${network}" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
@@ -38,6 +40,16 @@ docker run --detach \
     --env BLOCK_RESOURCES=1 \
     --env PAGE_LOAD_TIMEOUT=10000 \
     "${image}" >/dev/null
+
+# Shares the renderer's network, so it is reachable there as localhost: browsers only allow a
+# service worker in a secure context, and http://fixture is not one.
+docker run --detach \
+    --name "${local_fixture_container}" \
+    --network "container:${server_container}" \
+    --mount "type=bind,source=${script_dir},target=/smoke,readonly" \
+    --entrypoint node \
+    "${image}" \
+    /smoke/fixture-server.js >/dev/null
 
 curl_render() {
     curl \
@@ -78,6 +90,17 @@ fixture_hits="$(docker exec "${server_container}" node -e \
     "fetch('http://fixture:8080/fixture-hits').then((r) => r.text()).then((t) => process.stdout.write(t))")"
 if [[ "${fixture_hits}" != "0" ]]; then
     echo "blocked image reached the origin ${fixture_hits} time(s)" >&2
+    exit 1
+fi
+
+# A service worker would download the site's whole precache on every render, but the
+# page must still see the API and get a registration it can use.
+service_worker_response="$(curl_render --fail "http://localhost:3000/http://localhost:8080/service-worker")"
+grep --fixed-strings --quiet 'page-started:true service-worker-supported:true' <<<"${service_worker_response}"
+service_worker_hits="$(docker exec "${server_container}" node -e \
+    "fetch('http://localhost:8080/service-worker-hits').then((r) => r.text()).then((t) => process.stdout.write(t))")"
+if [[ "${service_worker_hits}" != "0" ]]; then
+    echo "service worker script was fetched ${service_worker_hits} time(s)" >&2
     exit 1
 fi
 

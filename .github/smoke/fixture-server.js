@@ -124,12 +124,59 @@ const pixel = Buffer.from(
     'base64'
 );
 
+const serviceWorkerFixture = `<!doctype html>
+<html>
+<body>
+    <div id="result">waiting</div>
+    <script>
+        window.prerenderReady = false;
+
+        const finish = (outcome) => {
+            document.getElementById('result').textContent = outcome;
+            window.prerenderReady = true;
+        };
+
+        // Pages test for the API to decide what to show, and use the registration they get
+        const start = async () => {
+            const supported = 'serviceWorker' in navigator;
+            if (supported) {
+                const registration = await navigator.serviceWorker.register('/sw.js');
+                registration.addEventListener('updatefound', () => {});
+            }
+            return 'page-started:true service-worker-supported:' + supported;
+        };
+
+        start().then(finish, (error) => finish('page-started:false ' + error.message));
+    </script>
+</body>
+</html>`;
+
 let fixtureImageHits = 0;
+let serviceWorkerHits = 0;
 
 http.createServer((request, response) => {
     if (request.url === '/fixture-hits') {
         response.writeHead(200, { 'Content-Type': 'text/plain' });
         response.end(String(fixtureImageHits));
+        return;
+    }
+
+    if (request.url === '/service-worker-hits') {
+        response.writeHead(200, { 'Content-Type': 'text/plain' });
+        response.end(String(serviceWorkerHits));
+        return;
+    }
+
+    if (request.url === '/service-worker') {
+        response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        response.end(serviceWorkerFixture);
+        return;
+    }
+
+    if (request.url === '/sw.js') {
+        serviceWorkerHits += 1;
+        response.writeHead(200, { 'Content-Type': 'text/javascript' });
+        response.end('self.addEventListener("install", () => self.skipWaiting());');
         return;
     }
 
